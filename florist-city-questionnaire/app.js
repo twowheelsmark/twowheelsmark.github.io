@@ -1,6 +1,6 @@
 (function(){
 "use strict";
-var CONTACT = "mark@twowheelsmarketing.com", MAX_CITIES = 6, LIMIT = 600;
+var CONTACT = "mark@twowheelsmarketing.com", MAX_CITIES = 30, SHOW_FIRST = 6, LIMIT = 600;
 
 /* What helps most. "names" is which list of real nearby places to show beside it. */
 var HELPS = [
@@ -60,16 +60,21 @@ function render(){
   if (c.logo) document.getElementById("brands").insertAdjacentHTML("beforeend", '<span class="brand-sep" aria-hidden="true"></span><img class="client-logo' + (c.logo_style === "chip" ? " chip" : "") + '" src="' + esc(c.logo) + '" alt="' + esc(c.client) + '">');
   document.getElementById("h1").innerHTML = esc(c.client) + ",<br>tell us about your cities";
   document.getElementById("lede").textContent = "You know things about the cities you deliver to that we can't find online. Your answers help us write city pages that sound like a real local florist, not a national flower website.";
-  app.innerHTML = '<div class="cities" id="tabs" role="group" aria-label="Choose a city"></div><div id="city"></div><footer><p>Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p></footer>';
+  app.innerHTML = (S.cities.length > 3 ? '<p class="pick">Start with the cities you know best. You don\'t have to do them all.</p>' : "") + '<div class="cities" id="tabs" role="group" aria-label="Choose a city"></div><div id="city"></div><footer><p>Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p></footer>';
   openCity(S.cities[0].id);
 }
+var showAll = false;
 function tabs(){
-  var el = document.getElementById("tabs");
-  el.innerHTML = S.cities.map(function(c){ return '<button type="button" class="city-tab" data-c="' + c.id + '" aria-selected="' + (c.id === S.cur) + '">' + (A(c.id).done ? "&#10003; " : "") + esc(name(c.id) || "New city") + "</button>"; }).join("") +
-    (S.cities.length < MAX_CITIES ? '<button type="button" class="city-tab add" id="add">Add a city</button>' : "");
+  // A long list shows the first few cities, plus any they've opened or finished, until they ask for the rest
+  var el = document.getElementById("tabs"), long = S.cities.length > SHOW_FIRST + 2 && !showAll;
+  var list = S.cities.filter(function(c, i){ return !long || i < SHOW_FIRST || c.id === S.cur || A(c.id).done || (A(c.id).text || "").trim(); });
+  long = long && list.length < S.cities.length;
+  el.innerHTML = list.map(function(c){ return '<button type="button" class="city-tab" data-c="' + c.id + '" aria-selected="' + (c.id === S.cur) + '">' + (A(c.id).done ? "&#10003; " : "") + esc(name(c.id) || "New city") + "</button>"; }).join("") +
+    (long ? '<button type="button" class="city-tab add" id="all">See all ' + S.cities.length + " cities</button>" : S.cities.length < MAX_CITIES ? '<button type="button" class="city-tab add" id="add">Add a city</button>' : "");
   el.querySelectorAll("[data-c]").forEach(function(b){ b.addEventListener("click", function(){ openCity(b.dataset.c); }); });
-  var add = document.getElementById("add");
-  if (add) add.addEventListener("click", function(){ var id = "c" + (+S.cities[S.cities.length - 1].id.slice(1) + 1); S.cities.push({ id: id, name: "", names: {} }); openCity(id); });
+  var add = document.getElementById("add"), all = document.getElementById("all");
+  if (all) all.addEventListener("click", function(){ showAll = true; tabs(); });
+  if (add) add.addEventListener("click", function(){ var id = "c" + (Math.max.apply(null, S.cities.map(function(c){ return +c.id.slice(1); })) + 1); S.cities.push({ id: id, name: "", names: {} }); openCity(id); });
 }
 function openCity(id, top){
   if (rec && rec.mode === "live" && id !== S.cur) rec.pause();
@@ -200,7 +205,7 @@ if (!backend.token){ notice("Use the link we sent you", "This page is personaliz
 backend.load().then(function(r){
   if (!r || !r.ok) return notice("This link isn't active", "It may have been mistyped. We're happy to send a fresh one.");
   S.cfg = r.config; S.cities = r.config.cities.map(function(c, i){ return Object.assign({ id: "c" + (i + 1) }, c); }); S.a = r.answers || {};
-  Object.keys(S.a).sort().forEach(function(id){ if (!city(id)) S.cities.push({ id: id, name: "", names: {} }); });
+  Object.keys(S.a).sort(function(x, y){ return x.slice(1) - y.slice(1); }).forEach(function(id){ if (!city(id)) S.cities.push({ id: id, name: "", names: {} }); });
   S.cities.forEach(function(c){
     var a = A(c.id), d = null; a.base = a.text;
     try { d = JSON.parse(localStorage.getItem("fq." + backend.token + "." + c.id)); } catch (e) {}
