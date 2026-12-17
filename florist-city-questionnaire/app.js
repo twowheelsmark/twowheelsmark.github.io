@@ -29,7 +29,7 @@ function clock(s){ return Math.floor(s / 60) + ":" + ("0" + Math.floor(s % 60)).
 
 /* ---------- Saving ---------- */
 // "base" is the last text we know the Sheet has. If someone else on the same link changed it, both versions are kept.
-var timers = {}, busy = {}, again = {};
+var timers = {}, busy = {}, again = {}, erased = {};
 function tell(id, c, t){ var el = $("#saved"); if (id === S.cur && el){ el.className = "save-state " + c; el.textContent = t; } }
 function merge(base, mine, theirs){
   if (mine === base || mine === theirs) return theirs;
@@ -60,8 +60,7 @@ function render(){
   if (c.logo) document.getElementById("brands").insertAdjacentHTML("beforeend", '<span class="brand-sep" aria-hidden="true"></span><img class="client-logo' + (c.logo_style === "chip" ? " chip" : "") + '" src="' + esc(c.logo) + '" alt="' + esc(c.client) + '">');
   document.getElementById("h1").innerHTML = esc(c.client) + ",<br>tell us about your cities";
   document.getElementById("lede").textContent = "You know things about the cities you deliver to that we can't find online. Your answers help us write city pages that sound like a real local florist, not a national flower website.";
-  app.innerHTML = '<div class="cities" id="tabs" role="group" aria-label="Choose a city"></div><div id="city"></div><footer><p>Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>. <button type="button" class="link" id="download">Download my answers</button></p></footer>';
-  document.getElementById("download").addEventListener("click", download);
+  app.innerHTML = '<div class="cities" id="tabs" role="group" aria-label="Choose a city"></div><div id="city"></div><footer><p>Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p></footer>';
   openCity(S.cities[0].id);
 }
 function tabs(){
@@ -100,20 +99,28 @@ function grow(t){ t.style.height = "auto"; t.style.height = t.scrollHeight + 2 +
 function finish(){
   var id = S.cur, n = esc(say(id)), el = $("#finish"), next = S.cities.filter(function(c){ return c.id !== id && !A(c.id).done; })[0];
   el.innerHTML = (A(id).done
-    ? '<div class="panel good"><h3>' + n + " is done. Thank you!</h3><p>You can still add or change anything.</p>" + (next ? '<button type="button" class="btn" data-next>Go to ' + esc(say(next.id)) + "</button>" : "") + "</div>"
-    : '<button type="button" class="btn done" data-done>I\'m done with ' + n + "</button>") +
+    ? '<div class="panel good"><h3>' + n + " is done. Thank you!</h3><p>You can still add or change anything.</p>" + (next ? '<button type="button" class="btn" data-next>Go to ' + esc(say(next.id)) + "</button>" : "") + '<div class="redo"><button type="button" class="link" data-reopen>Mark as not done</button><button type="button" class="link" data-restart>Start over</button></div></div>'
+    : (erased[id] ? '<div class="panel"><p>Your earlier answer was erased. <button type="button" class="link" data-undo>Bring it back</button></p></div>' : "") + '<button type="button" class="btn done" data-done>I\'m done with ' + n + "</button>") +
     '<p class="small">Please only share names and stories you have permission to use, and tell us about anything we should keep off the website.</p>';
   var d = $("[data-done]", el), x = $("[data-next]", el);
   if (d) d.addEventListener("click", function(){
     if (rec && rec.tag === id && stage !== "sending"){ rec.pause(); bar.querySelector(".what").textContent = "Submit your recording first"; return; }
-    A(id).done = true; save(id, true); tabs(); finish(); });
+    A(id).done = true; delete erased[id]; save(id, true); tabs(); finish(); });
   if (x) x.addEventListener("click", function(){ openCity(next.id, true); });
+  var ro = $("[data-reopen]", el), rs = $("[data-restart]", el), un = $("[data-undo]", el);
+  if (ro) ro.addEventListener("click", function(){ A(id).done = false; save(id, true); tabs(); finish(); });
+  if (rs) rs.addEventListener("click", function(){
+    if (!rs.dataset.sure && A(id).text.trim()){ rs.dataset.sure = "1"; rs.textContent = "Tap again to erase your answer"; setTimeout(function(){ if (rs.isConnected){ delete rs.dataset.sure; rs.textContent = "Start over"; } }, 5000); return; }
+    erased[id] = A(id).text; A(id).done = false; setText(id, ""); S.voice[id] = ""; S.unsure[id] = []; save(id, true); tabs(); voice(); finish();
+    document.getElementById("tabs").scrollIntoView({ block: "start" });
+  });
+  if (un) un.addEventListener("click", function(){ setText(id, [erased[id], A(id).text.trim()].filter(String).join("\n\n")); delete erased[id]; save(id, true); voice(); finish(); });
 }
 
 /* ---------- Voice: the button in the card ---------- */
 function voice(){
   var id = S.cur, v = S.voice[id], mine = rec && rec.tag === id, el = $("#voice"), h;
-  var btn = '<button type="button" class="btn mic" data-rec>' + ICON.mic + (v || A(id).recordings ? "Record more" : "Record your answer") + "</button>";
+  var btn = '<button type="button" class="btn mic" data-rec>' + ICON.mic + (v || (A(id).recordings && A(id).text.trim()) ? "Record more" : "Record your answer") + "</button>";
   var priv = '<p class="privacy">Recordings are saved to Two Wheels Marketing\'s private files and turned into text so we can write your pages.</p>';
   if (v === "blocked") h = '<div class="panel warn"><h3>We can\'t reach your microphone</h3><p><strong>If you opened this link inside another app</strong>, such as Facebook or Gmail, open it in Safari or Chrome instead.</p><p><strong>If you tapped "Don\'t allow"</strong>, open your browser\'s settings for this website, switch Microphone to Allow, then reload.</p><p>Typing always works too.</p><button type="button" class="btn" data-rec>' + ICON.mic + "Try again</button></div>";
   else if (mine && stage !== "sending") h = '<div class="panel"><h3>' + (rec.mode === "live" ? "We're listening" : "Your recording is paused") + "</h3><p>Scroll down for ideas. The buttons stay at the bottom of your screen.</p></div>";
@@ -186,12 +193,6 @@ function act(what, el){
   }, function(){ stage = "retry"; drawBar(); });
 }
 
-function download(){
-  var L = [S.cfg.client + ": city answers for Two Wheels Marketing", ""];
-  S.cities.forEach(function(c){ L.push(say(c.id).toUpperCase(), A(c.id).text || "(nothing yet)", ""); });
-  var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([L.join("\r\n")], { type: "text/plain;charset=utf-8" }));
-  a.download = S.cfg.client.replace(/[^A-Za-z0-9 ]+/g, " ").trim() + " city answers.txt"; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
-}
 function notice(title, text){ document.getElementById("lede").textContent = ""; app.innerHTML = '<div class="notice"><h2>' + title + "</h2><p>" + text + ' Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p></div>"; }
 if (!backend.token){ notice("Use the link we sent you", "This page is personalized for each florist, so it only opens from your own link."); return; }
 backend.load().then(function(r){

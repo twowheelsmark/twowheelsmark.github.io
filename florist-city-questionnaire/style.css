@@ -71,6 +71,8 @@ textarea:focus,input[type=text]:focus{border-color:var(--chalk);outline:none;box
 
 .finish{border-top:1px solid var(--rule);padding:26px 0 0;margin:10px 0 0}
 .finish .panel{margin:0 0 14px}
+.redo{display:flex;flex-wrap:wrap;gap:0 22px;margin-top:8px}
+.panel p .link{padding:0 2px;min-height:0}
 .small{font-size:15px;color:var(--muted);margin:16px 0 0}
 footer{margin:36px 0 0;padding:20px 0 44px;border-top:1px solid var(--rule);font-size:15px;color:var(--muted)}
 footer p{margin:0}
