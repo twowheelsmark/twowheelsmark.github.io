@@ -85,7 +85,7 @@ function draw(){
   var id = S.cur, c = city(id), n = esc(say(id)), known = c.name && name(id).toLowerCase() === c.name.toLowerCase(), blank = !c.name;
   document.getElementById("city").innerHTML = '<section class="card">' +
     (blank ? '<label class="or" style="margin-top:0" for="cname">Which city?</label><input type="text" id="cname" maxlength="80" autocomplete="off" value="' + esc(name(id)) + '"><div style="height:22px"></div>' : "") +
-    '<h2>What do you know about <span id="cn">' + n + "</span> that a visitor wouldn't?</h2>" +
+    '<h2>What do you know about <span id="cn">' + n + "</span> that's personal and not already found online?</h2>" +
     '<p class="easy">Talk or type, whichever is easier. Quick notes are perfect, and we\'ll do the writing.</p><div id="voice"></div>' +
     '<label class="or" for="box" id="boxlabel">Or type it here</label><textarea id="box" maxlength="20000" placeholder="Anything that comes to mind">' + esc(A(id).text) + '</textarea><p class="save-state" id="saved" aria-live="polite"></p>' +
     '<div class="helps" id="helps"><h2>What helps us most</h2><p>Skip anything that doesn\'t apply. The examples are made up.</p><ul>' +
