@@ -121,8 +121,9 @@ function finish(){
 function voice(){
   var id = S.cur, v = S.voice[id], mine = rec && rec.tag === id, el = $("#voice"), h;
   var btn = '<button type="button" class="btn mic" data-rec>' + ICON.mic + (v || (A(id).recordings && A(id).text.trim()) ? "Record more" : "Record your answer") + "</button>";
-  var priv = '<p class="privacy">Recordings are saved to Two Wheels Marketing\'s private files and turned into text so we can write your pages.</p>';
+  var priv = '<p class="allow">If you\'re asked to use the microphone, tap <strong>Allow</strong>.</p><p class="privacy">Recordings are saved to Two Wheels Marketing\'s private files and turned into text so we can write your pages.</p>';
   if (v === "blocked") h = '<div class="panel warn"><h3>We can\'t reach your microphone</h3><p><strong>If you opened this link inside another app</strong>, such as Facebook or Gmail, open it in Safari or Chrome instead.</p><p><strong>If you tapped "Don\'t allow"</strong>, open your browser\'s settings for this website, switch Microphone to Allow, then reload.</p><p>Typing always works too.</p><button type="button" class="btn" data-rec>' + ICON.mic + "Try again</button></div>";
+  else if (mine && rec.mode === "idle") h = '<div class="panel ask"><h3>Tap "Allow" to start</h3><p>Your phone or computer is asking if this page can use the microphone. That\'s how we hear your answer.</p></div>';
   else if (mine && stage !== "sending") h = '<div class="panel"><h3>' + (rec.mode === "live" ? "We're listening" : "Your recording is paused") + "</h3><p>Scroll down for ideas. The buttons stay at the bottom of your screen.</p></div>";
   else if (rec && stage !== "sending") h = '<div class="panel"><p>Submit your ' + esc(say(rec.tag)) + " recording first, then you can record this one.</p></div>";
   else if (v === "working") h = '<div class="panel good"><h3>Your recording is saved</h3><p>We\'re turning it into text now. It will show up in the box below.</p></div>';
@@ -136,11 +137,12 @@ function voice(){
 function start(){
   var id = S.cur;
   rec = new window.TWM_REC.Recorder(id, LIMIT, { change: changed, tick: tick }); stage = "";
+  var asking = setTimeout(function(){ if (rec && rec.mode === "idle") voice(); }, 400); // only shows if the device is actually asking
   rec.start().then(function(){
-    S.voice[id] = "";
+    clearTimeout(asking); S.voice[id] = "";
     var t = $("#helps").getBoundingClientRect().top + scrollY - 14;
     window.scrollTo({ top: t, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
-  }, function(){ rec = null; S.voice[id] = "blocked"; voice(); drawBar(); });
+  }, function(){ clearTimeout(asking); rec = null; S.voice[id] = "blocked"; voice(); drawBar(); });
 }
 function changed(){ if (stage !== "sending") stage = ""; drawBar(); if ($("#voice")) voice(); }
 

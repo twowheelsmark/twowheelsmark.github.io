@@ -35,7 +35,9 @@ textarea::placeholder{color:var(--muted);opacity:1}
 textarea:focus,input[type=text]:focus{border-color:var(--chalk);outline:none;box-shadow:0 0 0 3px rgba(61,111,182,.22)}
 .save-state{font-size:14px;color:var(--muted);min-height:22px;margin:6px 0 0}
 .save-state.ok{color:var(--found)} .save-state.err{color:var(--error)}
-.privacy{font-size:14px;line-height:1.5;color:var(--muted);margin:10px 0 0}
+.allow{margin:12px 0 0;color:var(--ink)}
+.panel.ask{background:var(--chalk-bg);border-color:var(--chalk)}
+.privacy{font-size:14px;line-height:1.5;color:var(--muted);margin:6px 0 0}
 
 .btn{font-weight:600;font-size:16px;line-height:1.2;background:var(--ink);color:#fff;border:1px solid var(--ink);border-radius:6px;padding:13px 20px;min-height:48px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:10px}
 .btn.ghost{background:var(--paper);color:var(--ink);border-color:#B9C3D3}
