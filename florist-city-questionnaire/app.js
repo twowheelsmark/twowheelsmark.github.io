@@ -1,0 +1,213 @@
+(function(){
+"use strict";
+var CONTACT = "mark@twowheelsmarketing.com", MAX_CITIES = 6, LIMIT = 600;
+
+/* What helps most. "names" is which list of real nearby places to show beside it. */
+var HELPS = [
+  { title: "Your stories and people", ask: "A delivery or wedding you still talk about, a personal tie to the city, local businesses you recommend.", eg: "Our lead designer grew up here and did the flowers for her old high school's 50th reunion." },
+  { title: "Wedding and event venues", ask: "Setup, parking, lighting, which flowers hold up there.", eg: "The ceremony lawn gets full sun until about 5 pm, so we skip hydrangeas there in summer and use roses instead.", names: "venues" },
+  { title: "Hospitals, senior living and funeral homes", ask: "Where deliveries go, who to call, what they won't accept.", eg: "Deliveries go to the front desk on the first floor. The ICU doesn't accept flowers, so we call the family first.", names: "care" },
+  { title: "Restaurants, parks, schools and hotels", ask: "The spots people send flowers to, propose at or take photos in.", eg: "Couples take photos by the old fountain, but it gets windy after lunch, so we wire boutonnieres tighter.", names: "spots" },
+  { title: "Neighborhoods and deliveries", ask: "Where you deliver most, what locals call those areas, and how often you're there.", eg: "We're in the warehouse district most weekdays. Locals just call it the Yards.", names: "neighborhoods" },
+  { title: "Local events and traditions", ask: "Festivals, school events and holidays that bring in orders.", eg: "The week before the river festival, every shop on Main Street wants planters out front." }
+];
+var ICON = {
+  mic: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2.5" width="6" height="12" rx="3"/><path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3M8.5 21.5h7"/></svg>',
+  pause: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>',
+  stop: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>'
+};
+var app = document.getElementById("app"), bar = document.getElementById("bar");
+var S = { cfg: null, cities: [], a: {}, cur: "", voice: {}, unsure: {} }, backend = window.TWM_BACKEND, rec = null, stage = "", audioUrl = "";
+
+function esc(s){ return String(s == null ? "" : s).replace(/[&<>"']/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function $(q, el){ return (el || app).querySelector(q); }
+function A(id){ return S.a[id] || (S.a[id] = { text: "" }); }
+function city(id){ return S.cities.filter(function(c){ return c.id === id; })[0]; }
+function name(id){ var n = A(id).name; return (n === undefined ? city(id).name : n).trim(); }
+function say(id){ return name(id) || "this city"; }
+function clock(s){ return Math.floor(s / 60) + ":" + ("0" + Math.floor(s % 60)).slice(-2); }
+
+/* ---------- Saving ---------- */
+// "base" is the last text we know the Sheet has. If someone else on the same link changed it, both versions are kept.
+var timers = {}, busy = {}, again = {};
+function tell(id, c, t){ var el = $("#saved"); if (id === S.cur && el){ el.className = "save-state " + c; el.textContent = t; } }
+function merge(base, mine, theirs){
+  if (mine === base || mine === theirs) return theirs;
+  var extra = mine.indexOf(base) === 0 ? mine.slice(base.length) : mine;
+  return [theirs.trim(), extra.trim()].filter(String).join("\n\n");
+}
+function setText(id, t){ A(id).text = t; var x = $("#box"); if (id === S.cur && x && x.value !== t){ x.value = t; grow(x); } }
+function draft(id, on){
+  try { if (on) localStorage.setItem("fq." + backend.token + "." + id, JSON.stringify({ text: A(id).text, name: A(id).name, done: !!A(id).done, base: A(id).base || "" })); else localStorage.removeItem("fq." + backend.token + "." + id); } catch (e) {}
+}
+function save(id, now){ draft(id, true); clearTimeout(timers[id]); tell(id, "", "Saving"); timers[id] = setTimeout(function(){ push(id); }, now ? 0 : 900); }
+function push(id){
+  if (busy[id]){ again[id] = true; return; }
+  var a = A(id), sent = a.text, done = !!a.done, nm = a.name; busy[id] = true; again[id] = false;
+  backend.save(id, { text: sent, name: name(id), done: done, base: a.base || "" }).then(function(r){
+    busy[id] = false;
+    if (r.conflict){ setText(id, merge(a.base || "", a.text, r.text)); a.base = r.text; return push(id); }
+    a.base = sent;
+    if (again[id] || a.text !== sent || !!a.done !== done || a.name !== nm) return push(id);
+    draft(id, false); tell(id, "ok", "Saved");
+  }).catch(function(){ busy[id] = false; tell(id, "err", "Couldn't save. Check your connection. We'll keep trying."); clearTimeout(timers[id]); timers[id] = setTimeout(function(){ push(id); }, 5000); });
+}
+
+/* ---------- Page ---------- */
+function render(){
+  var c = S.cfg;
+  document.title = c.client + ": your cities | Two Wheels Marketing";
+  if (c.logo) document.getElementById("brands").insertAdjacentHTML("beforeend", '<span class="brand-sep" aria-hidden="true"></span><img class="client-logo' + (c.logo_style === "chip" ? " chip" : "") + '" src="' + esc(c.logo) + '" alt="' + esc(c.client) + '">');
+  document.getElementById("h1").innerHTML = esc(c.client) + ",<br>tell us about your cities";
+  document.getElementById("lede").textContent = "You know things about the cities you deliver to that we can't find online. Your answers help us write city pages that sound like a real local florist, not a national flower website.";
+  app.innerHTML = '<div class="cities" id="tabs" role="group" aria-label="Choose a city"></div><div id="city"></div><footer><p>Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>. <button type="button" class="link" id="download">Download my answers</button></p></footer>';
+  document.getElementById("download").addEventListener("click", download);
+  openCity(S.cities[0].id);
+}
+function tabs(){
+  var el = document.getElementById("tabs");
+  el.innerHTML = S.cities.map(function(c){ return '<button type="button" class="city-tab" data-c="' + c.id + '" aria-selected="' + (c.id === S.cur) + '">' + (A(c.id).done ? "&#10003; " : "") + esc(name(c.id) || "New city") + "</button>"; }).join("") +
+    (S.cities.length < MAX_CITIES ? '<button type="button" class="city-tab add" id="add">Add a city</button>' : "");
+  el.querySelectorAll("[data-c]").forEach(function(b){ b.addEventListener("click", function(){ openCity(b.dataset.c); }); });
+  var add = document.getElementById("add");
+  if (add) add.addEventListener("click", function(){ var id = "c" + (+S.cities[S.cities.length - 1].id.slice(1) + 1); S.cities.push({ id: id, name: "", names: {} }); openCity(id); });
+}
+function openCity(id, top){
+  if (rec && rec.mode === "live" && id !== S.cur) rec.pause();
+  S.cur = id; tabs(); draw();
+  if (top) document.getElementById("tabs").scrollIntoView({ block: "start" });
+}
+function draw(){
+  var id = S.cur, c = city(id), n = esc(say(id)), known = c.name && name(id).toLowerCase() === c.name.toLowerCase(), blank = !c.name;
+  document.getElementById("city").innerHTML = '<section class="card">' +
+    (blank ? '<label class="or" style="margin-top:0" for="cname">Which city?</label><input type="text" id="cname" maxlength="80" autocomplete="off" value="' + esc(name(id)) + '"><div style="height:22px"></div>' : "") +
+    '<h2>What do you know about <span id="cn">' + n + "</span> that a visitor wouldn't?</h2>" +
+    '<p class="easy">Talk or type, whichever is easier. Quick notes are perfect, and we\'ll do the writing.</p><div id="voice"></div>' +
+    '<label class="or" for="box" id="boxlabel">Or type it here</label><textarea id="box" maxlength="20000" placeholder="Anything that comes to mind">' + esc(A(id).text) + '</textarea><p class="save-state" id="saved" aria-live="polite"></p>' +
+    '<div class="helps" id="helps"><h2>What helps us most</h2><p>Skip anything that doesn\'t apply. The examples are made up.</p><ul>' +
+    HELPS.map(function(h){
+      var near = known && h.names ? ((c.names || {})[h.names] || []) : [];
+      return "<li><h3>" + h.title + "</h3><p>" + h.ask + '</p><p class="eg"><b>For example</b>' + h.eg + "</p>" + (near.length ? '<p class="know"><b>Know any of these?</b> ' + near.map(esc).join(", ") + "</p>" : "") + "</li>";
+    }).join("") + '</ul></div><div class="finish" id="finish"></div></section>';
+  var box = $("#box"); grow(box);
+  box.addEventListener("input", function(){ A(id).text = box.value; grow(box); save(id); });
+  var cn = $("#cname");
+  if (cn){ cn.addEventListener("input", function(){ A(id).name = cn.value; $("#cn").textContent = say(id); tabs(); finish(); save(id); }); if (!name(id)) cn.focus(); }
+  voice(); finish();
+}
+function grow(t){ t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }
+
+function finish(){
+  var id = S.cur, n = esc(say(id)), el = $("#finish"), next = S.cities.filter(function(c){ return c.id !== id && !A(c.id).done; })[0];
+  el.innerHTML = (A(id).done
+    ? '<div class="panel good"><h3>' + n + " is done. Thank you!</h3><p>You can still add or change anything.</p>" + (next ? '<button type="button" class="btn" data-next>Go to ' + esc(say(next.id)) + "</button>" : "") + "</div>"
+    : '<button type="button" class="btn done" data-done>I\'m done with ' + n + "</button>") +
+    '<p class="small">Please only share names and stories you have permission to use, and tell us about anything we should keep off the website.</p>';
+  var d = $("[data-done]", el), x = $("[data-next]", el);
+  if (d) d.addEventListener("click", function(){
+    if (rec && rec.tag === id && stage !== "sending"){ rec.pause(); bar.querySelector(".what").textContent = "Submit your recording first"; return; }
+    A(id).done = true; save(id, true); tabs(); finish(); });
+  if (x) x.addEventListener("click", function(){ openCity(next.id, true); });
+}
+
+/* ---------- Voice: the button in the card ---------- */
+function voice(){
+  var id = S.cur, v = S.voice[id], mine = rec && rec.tag === id, el = $("#voice"), h;
+  var btn = '<button type="button" class="btn mic" data-rec>' + ICON.mic + (v || A(id).recordings ? "Record more" : "Record your answer") + "</button>";
+  var priv = '<p class="privacy">Recordings are saved to Two Wheels Marketing\'s private files and turned into text so we can write your pages.</p>';
+  if (v === "blocked") h = '<div class="panel warn"><h3>We can\'t reach your microphone</h3><p><strong>If you opened this link inside another app</strong>, such as Facebook or Gmail, open it in Safari or Chrome instead.</p><p><strong>If you tapped "Don\'t allow"</strong>, open your browser\'s settings for this website, switch Microphone to Allow, then reload.</p><p>Typing always works too.</p><button type="button" class="btn" data-rec>' + ICON.mic + "Try again</button></div>";
+  else if (mine && stage !== "sending") h = '<div class="panel"><h3>' + (rec.mode === "live" ? "We're listening" : "Your recording is paused") + "</h3><p>Scroll down for ideas. The buttons stay at the bottom of your screen.</p></div>";
+  else if (rec && stage !== "sending") h = '<div class="panel"><p>Submit your ' + esc(say(rec.tag)) + " recording first, then you can record this one.</p></div>";
+  else if (v === "working") h = '<div class="panel good"><h3>Your recording is saved</h3><p>We\'re turning it into text now. It will show up in the box below.</p></div>';
+  else if (v === "later") h = '<div class="panel good" style="margin-bottom:14px"><h3>Your recording is saved. We\'ll take it from here.</h3></div>' + btn;
+  else if (v === "heard") h = '<div class="panel good" style="margin-bottom:14px"><h3>Here\'s what we heard</h3><p>It\'s in the box below. Fix anything that\'s off, or leave it as is.</p>' + ((S.unsure[id] || []).length ? "<p>We weren't sure about: <strong>" + S.unsure[id].map(esc).join(", ") + "</strong></p>" : "") + "</div>" + btn;
+  else h = btn + priv;
+  el.innerHTML = h;
+  $("#boxlabel").textContent = v === "heard" ? "Your answer" : "Or type it here";
+  var b = $("[data-rec]", el); if (b) b.addEventListener("click", start);
+}
+function start(){
+  var id = S.cur;
+  rec = new window.TWM_REC.Recorder(id, LIMIT, { change: changed, tick: tick }); stage = "";
+  rec.start().then(function(){
+    S.voice[id] = "";
+    var t = $("#helps").getBoundingClientRect().top + scrollY - 14;
+    window.scrollTo({ top: t, behavior: matchMedia("(prefers-reduced-motion:reduce)").matches ? "auto" : "smooth" });
+  }, function(){ rec = null; S.voice[id] = "blocked"; voice(); drawBar(); });
+}
+function changed(){ if (stage !== "sending") stage = ""; drawBar(); if ($("#voice")) voice(); }
+
+/* ---------- Voice: the bar that follows the florist down the page ---------- */
+function b(act, cls, label, icon){ return '<button type="button" class="btn ' + cls + '" data-b="' + act + '">' + (icon ? ICON[icon] : "") + label + "</button>"; }
+function drawBar(){
+  document.body.classList.toggle("has-bar", !!rec); bar.hidden = !rec;
+  if (audioUrl){ URL.revokeObjectURL(audioUrl); audioUrl = ""; }
+  if (!rec) return;
+  var live = rec.mode === "live", full = rec.secs >= LIMIT, h = '<div class="wrap' + (live ? "" : " still") + '"><div class="line"><span class="dot"></span><span class="timer" role="timer">' + clock(rec.secs) + "</span>";
+  if (stage === "sending") h += '<span class="what">Sending. Keep this page open.</span></div>';
+  else if (live) h += '<div class="level" aria-hidden="true">' + new Array(25).join("<i></i>") + '</div></div><p class="note" id="left" hidden></p><div class="acts">' + b("pause", "line2", "Pause", "pause") + b("stop", "", "Stop", "stop") + "</div>";
+  else if (stage === "review" || stage === "retry" || full){
+    audioUrl = URL.createObjectURL(rec.file());
+    h += '<span class="what">' + (stage === "retry" ? "That didn't send" : full ? "You've reached 10 minutes" : "Ready to submit") + "</span></div>" +
+      (stage === "retry" ? '<p class="note warn">Your recording is safe on this device. Check your connection and try again.</p>' : "") + '<audio controls src="' + audioUrl + '"></audio><div class="acts">' + (full ? "" : b("resume", "line2", "Keep recording")) + b("send", "go", stage === "retry" ? "Try again" : "Submit") + '</div><button type="button" class="link" data-b="over">Start over</button>';
+  }
+  else h += '<span class="what">' + (rec.why === "interrupted" ? "Paused by your phone" : rec.why === "restored" ? "You have an unsent recording" : "Paused") + '</span></div><div class="acts">' + b("resume", "line2", "Keep recording", "mic") + b("send", "go", "Submit") + '</div><button type="button" class="link" data-b="stop">Listen back or start over</button>';
+  bar.innerHTML = h + "</div>";
+  bar.querySelectorAll("[data-b]").forEach(function(x){ x.addEventListener("click", function(){ act(x.dataset.b, x); }); });
+}
+var lv = [];
+function tick(r, v){
+  var t = bar.querySelector(".timer"), L = bar.querySelectorAll(".level i"), left = $("#left", bar); if (!t) return;
+  t.textContent = clock(r.secs); lv.push(v); lv = lv.slice(-L.length);
+  L.forEach(function(i, k){ i.style.height = Math.max(12, Math.round((lv[lv.length - L.length + k] || 0) * 100)) + "%"; });
+  if (LIMIT - r.secs <= 60 && left){ left.hidden = false; left.className = "note warn"; left.textContent = "Less than a minute left"; }
+}
+function act(what, el){
+  var id = rec.tag, r = rec;
+  if (what === "pause") return r.pause();
+  if (what === "stop"){ r.pause(); stage = "review"; return drawBar(); }
+  if (what === "resume"){ stage = ""; if (S.cur !== id) openCity(id); return r.start().catch(function(){ S.voice[id] = "blocked"; voice(); }); }
+  if (what === "over"){
+    if (!el.dataset.sure){ el.dataset.sure = "1"; el.textContent = "Tap again to delete this recording"; return; }
+    return r.discard().then(function(){ rec = null; drawBar(); voice(); });
+  }
+  stage = "sending"; drawBar();
+  backend.upload(id, r.rid, r.file()).then(function(key){
+    return r.discard().then(function(){
+      rec = null; stage = ""; A(id).recordings = (A(id).recordings || 0) + 1; S.voice[id] = "working"; drawBar(); voice(); $("#voice").scrollIntoView({ block: "center" });
+      return backend.transcribe(key).then(function(x){
+        var a = A(id);
+        if (x.answer === undefined){ S.voice[id] = "later"; return; }
+        S.unsure[id] = x.unsure || []; S.voice[id] = x.text ? "heard" : "later";
+        setText(id, merge(a.base || "", a.text, x.answer)); a.base = x.answer;
+        if (a.text !== x.answer) save(id, true);
+      }).catch(function(){ S.voice[id] = "later"; });
+    }).then(function(){ voice(); });
+  }, function(){ stage = "retry"; drawBar(); });
+}
+
+function download(){
+  var L = [S.cfg.client + ": city answers for Two Wheels Marketing", ""];
+  S.cities.forEach(function(c){ L.push(say(c.id).toUpperCase(), A(c.id).text || "(nothing yet)", ""); });
+  var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([L.join("\r\n")], { type: "text/plain;charset=utf-8" }));
+  a.download = S.cfg.client.replace(/[^A-Za-z0-9 ]+/g, " ").trim() + " city answers.txt"; document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+function notice(title, text){ document.getElementById("lede").textContent = ""; app.innerHTML = '<div class="notice"><h2>' + title + "</h2><p>" + text + ' Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + "</a>.</p></div>"; }
+if (!backend.token){ notice("Use the link we sent you", "This page is personalized for each florist, so it only opens from your own link."); return; }
+backend.load().then(function(r){
+  if (!r || !r.ok) return notice("This link isn't active", "It may have been mistyped. We're happy to send a fresh one.");
+  S.cfg = r.config; S.cities = r.config.cities.map(function(c, i){ return Object.assign({ id: "c" + (i + 1) }, c); }); S.a = r.answers || {};
+  Object.keys(S.a).sort().forEach(function(id){ if (!city(id)) S.cities.push({ id: id, name: "", names: {} }); });
+  S.cities.forEach(function(c){
+    var a = A(c.id), d = null; a.base = a.text;
+    try { d = JSON.parse(localStorage.getItem("fq." + backend.token + "." + c.id)); } catch (e) {}
+    if (d && typeof d.text === "string"){ a.base = d.base || ""; a.text = d.text; a.name = d.name; a.done = d.done; a.resend = true; } // typed before, but never reached us
+  });
+  render();
+  S.cities.forEach(function(c){ if (A(c.id).resend) save(c.id, true); });
+  window.TWM_REC.load().then(function(saved){
+    if (!saved || !city(saved.meta.tag)) return;
+    rec = new window.TWM_REC.Recorder(saved.meta.tag, LIMIT, { change: changed, tick: tick }); rec.restore(saved); openCity(saved.meta.tag); drawBar();
+  });
+}).catch(function(){ notice("Couldn't load your page", "Check your connection and refresh."); });
+})();
