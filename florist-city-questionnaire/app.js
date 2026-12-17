@@ -5,10 +5,10 @@ var CONTACT = "mark@twowheelsmarketing.com", MAX_CITIES = 6, LIMIT = 600;
 /* What helps most. "names" is which list of real nearby places to show beside it. */
 var HELPS = [
   { title: "Your stories and people", ask: "A delivery or wedding you still talk about, a personal tie to the city, local businesses you recommend.", eg: "Our lead designer grew up here and did the flowers for her old high school's 50th reunion." },
-  { title: "Wedding and event venues", ask: "Setup, parking, lighting, which flowers hold up there.", eg: "The ceremony lawn gets full sun until about 5 pm, so we skip hydrangeas there in summer and use roses instead.", names: "venues" },
+  { title: "How often you deliver there", ask: "How often your drivers go, and the neighborhoods they visit most, using the names locals use.", eg: "Our drivers make it there daily, and it's usually one of their first stops in the morning.", names: "neighborhoods" },
+  { title: "Wedding and event venues", ask: "Setup, parking, lighting, which flowers hold up there.", eg: "The ceremony lawn has no shade, so for summer weddings we skip hydrangeas and use roses instead.", names: "venues" },
   { title: "Hospitals, senior living and funeral homes", ask: "Where deliveries go, who to call, what they won't accept.", eg: "Deliveries go to the front desk on the first floor. The ICU doesn't accept flowers, so we call the family first.", names: "care" },
   { title: "Restaurants, parks, schools and hotels", ask: "The spots people send flowers to, propose at or take photos in.", eg: "Couples take photos by the old fountain, but it gets windy after lunch, so we wire boutonnieres tighter.", names: "spots" },
-  { title: "Neighborhoods and deliveries", ask: "Where you deliver most, what locals call those areas, and how often you're there.", eg: "We're in the warehouse district most weekdays. Locals just call it the Yards.", names: "neighborhoods" },
   { title: "Local events and traditions", ask: "Festivals, school events and holidays that bring in orders.", eg: "The week before the river festival, every shop on Main Street wants planters out front." }
 ];
 var ICON = {
