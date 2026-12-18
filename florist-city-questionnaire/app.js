@@ -63,9 +63,8 @@ function render(){
   app.innerHTML = (S.cities.length > 3 ? '<p class="pick">Start with the cities you know best. You don\'t have to do them all.</p>' : "") + '<div class="cities" id="tabs" role="group" aria-label="Choose a city"></div><div id="city"></div><footer><p>Questions? Email <a href="mailto:' + CONTACT + '">' + CONTACT + '</a>.</p></footer>';
   openCity(S.cities[0].id);
 }
-var showAll = false;
+var showAll = true; // every city shows by default (Ryan, Dec 18). Set false to go back to the first few plus "See all N cities"
 function tabs(){
-  // A long list shows the first few cities, plus any they've opened or finished, until they ask for the rest
   var el = document.getElementById("tabs"), long = S.cities.length > SHOW_FIRST + 2 && !showAll;
   var list = S.cities.filter(function(c, i){ return !long || i < SHOW_FIRST || c.id === S.cur || A(c.id).done || (A(c.id).text || "").trim(); });
   long = long && list.length < S.cities.length;
