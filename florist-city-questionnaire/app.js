@@ -36,7 +36,7 @@ function merge(base, mine, theirs){
   var extra = mine.indexOf(base) === 0 ? mine.slice(base.length) : mine;
   return [theirs.trim(), extra.trim()].filter(String).join("\n\n");
 }
-function setText(id, t){ A(id).text = t; var x = $("#box"); if (id === S.cur && x && x.value !== t){ x.value = t; grow(x); } }
+function setText(id, t){ A(id).text = t; var x = $("#box"); if (id === S.cur && x && x.value !== t){ x.value = t; grow(x); } if (id === S.cur) quick(); }
 function draft(id, on){
   try { if (on) localStorage.setItem("fq." + backend.token + "." + id, JSON.stringify({ text: A(id).text, name: A(id).name, done: !!A(id).done, base: A(id).base || "" })); else localStorage.removeItem("fq." + backend.token + "." + id); } catch (e) {}
 }
@@ -86,20 +86,37 @@ function draw(){
     (blank ? '<label class="or" style="margin-top:0" for="cname">Which city?</label><input type="text" id="cname" maxlength="80" autocomplete="off" value="' + esc(name(id)) + '"><div style="height:22px"></div>' : "") +
     '<h2>What do you know about <span id="cn">' + n + "</span> that's personal and not already found online?</h2>" +
     '<p class="easy">Talk or type, whichever is easier. Quick notes are perfect, and we\'ll do the writing.</p><div id="voice"></div>' +
-    '<label class="or" for="box" id="boxlabel">Or type it here</label><textarea id="box" maxlength="20000" placeholder="Anything that comes to mind">' + esc(A(id).text) + '</textarea><p class="save-state" id="saved" aria-live="polite"></p>' +
+    '<label class="or" for="box" id="boxlabel">Or type it here</label><textarea id="box" maxlength="20000" placeholder="Anything that comes to mind">' + esc(A(id).text) + '</textarea><p class="save-state" id="saved" aria-live="polite"></p><div class="quick" id="quick"></div>' +
     '<div class="helps" id="helps"><h2>What helps us most</h2><p>Skip anything that doesn\'t apply. The examples are made up.</p><ul>' +
     HELPS.map(function(h){
       var near = known && h.names ? ((c.names || {})[h.names] || []) : [];
       return "<li><h3>" + h.title + "</h3><p>" + h.ask + '</p><p class="eg"><b>For example</b>' + h.eg + "</p>" + (near.length ? '<p class="know"><b>Know any of these?</b> ' + near.map(esc).join(", ") + "</p>" : "") + "</li>";
     }).join("") + '</ul></div><div class="finish" id="finish"></div></section>';
   var box = $("#box"); grow(box);
-  box.addEventListener("input", function(){ A(id).text = box.value; grow(box); save(id); });
+  box.addEventListener("input", function(){ A(id).text = box.value; grow(box); save(id); quick(); });
   var cn = $("#cname");
   if (cn){ cn.addEventListener("input", function(){ A(id).name = cn.value; $("#cn").textContent = say(id); tabs(); finish(); save(id); }); if (!name(id)) cn.focus(); }
   voice(); finish();
 }
 function grow(t){ t.style.height = "auto"; t.style.height = t.scrollHeight + 2 + "px"; }
 
+function markDone(id){
+  if (rec && rec.tag === id && stage !== "sending"){ rec.pause(); bar.querySelector(".what").textContent = "Submit your recording first"; return; }
+  A(id).done = true; delete erased[id]; save(id, true); tabs(); finish();
+}
+// A done button right under the answer, once there is something to finish
+function quick(){
+  var id = S.cur, el = $("#quick"); if (!el) return;
+  var n = esc(say(id)), a = A(id), next = S.cities.filter(function(c){ return c.id !== id && !A(c.id).done; })[0];
+  var has = (a.text || "").trim() || a.recordings;
+  el.innerHTML = a.done
+    ? '<div class="qd"><span class="tick">&#10003; ' + n + ' is done</span>' + (next ? '<button type="button" class="btn slim" data-qnext>Next: ' + esc(say(next.id)) + "</button>" : "") + '<button type="button" class="link" data-qreopen>Mark as not done</button></div>'
+    : has ? '<button type="button" class="btn done slim" data-qdone>&#10003; I\'m done with ' + n + "</button>" : "";
+  var q = $("[data-qdone]", el), x = $("[data-qnext]", el), r = $("[data-qreopen]", el);
+  if (q) q.addEventListener("click", function(){ markDone(id); });
+  if (x) x.addEventListener("click", function(){ openCity(next.id, true); });
+  if (r) r.addEventListener("click", function(){ A(id).done = false; save(id, true); tabs(); finish(); });
+}
 function finish(){
   var id = S.cur, n = esc(say(id)), el = $("#finish"), next = S.cities.filter(function(c){ return c.id !== id && !A(c.id).done; })[0];
   el.innerHTML = (A(id).done
@@ -107,12 +124,11 @@ function finish(){
     : (erased[id] ? '<div class="panel"><p>Your earlier answer was erased. <button type="button" class="link" data-undo>Bring it back</button></p></div>' : "") + '<button type="button" class="btn done" data-done>I\'m done with ' + n + "</button>") +
     '<p class="small">Please only share names and stories you have permission to use, and tell us about anything we should keep off the website.</p>';
   var d = $("[data-done]", el), x = $("[data-next]", el);
-  if (d) d.addEventListener("click", function(){
-    if (rec && rec.tag === id && stage !== "sending"){ rec.pause(); bar.querySelector(".what").textContent = "Submit your recording first"; return; }
-    A(id).done = true; delete erased[id]; save(id, true); tabs(); finish(); });
+  if (d) d.addEventListener("click", function(){ markDone(id); });
   if (x) x.addEventListener("click", function(){ openCity(next.id, true); });
   var ro = $("[data-reopen]", el), rs = $("[data-restart]", el), un = $("[data-undo]", el);
   if (ro) ro.addEventListener("click", function(){ A(id).done = false; save(id, true); tabs(); finish(); });
+  quick();
   if (rs) rs.addEventListener("click", function(){
     if (!rs.dataset.sure && A(id).text.trim()){ rs.dataset.sure = "1"; rs.textContent = "Tap again to erase your answer"; setTimeout(function(){ if (rs.isConnected){ delete rs.dataset.sure; rs.textContent = "Start over"; } }, 5000); return; }
     erased[id] = A(id).text; A(id).done = false; setText(id, ""); S.voice[id] = ""; S.unsure[id] = []; save(id, true); tabs(); voice(); finish();
@@ -187,7 +203,7 @@ function act(what, el){
   stage = "sending"; drawBar();
   backend.upload(id, r.rid, r.file()).then(function(key){
     return r.discard().then(function(){
-      rec = null; stage = ""; A(id).recordings = (A(id).recordings || 0) + 1; S.voice[id] = "working"; drawBar(); voice(); $("#voice").scrollIntoView({ block: "center" });
+      rec = null; stage = ""; A(id).recordings = (A(id).recordings || 0) + 1; S.voice[id] = "working"; drawBar(); voice(); quick(); $("#voice").scrollIntoView({ block: "center" });
       return backend.transcribe(key).then(function(x){
         var a = A(id);
         if (x.answer === undefined){ S.voice[id] = "later"; return; }
